@@ -1,9 +1,7 @@
 import { useMemo } from 'react';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
-import { useAuth } from '../auth/AuthContext';
+import { useCacheReporteRows } from './useCacheReporteRows';
 import type { MetasResponse, PaisData } from './types';
-
-const SPREADSHEET_ID = import.meta.env.VITE_DASHBOARD_SPREADSHEET_ID as string;
 
 // Índices de columna en Cache_Reporte (0-based, igual que el GAS)
 const C = {
@@ -19,30 +17,11 @@ function normalizePais(p: string): string {
     .replace(/^Peru$/i, 'Perú');
 }
 
-// Carga todas las filas de Cache_Reporte una sola vez (React Query las cachea 30 min).
-function useCacheReporteRows() {
-  const { token } = useAuth();
-  return useQuery<string[][]>({
-    queryKey: ['cache-reporte-rows'],
-    queryFn: async () => {
-      const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/Cache_Reporte!A2:R5000?valueRenderOption=FORMATTED_VALUE`;
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-      if (!res.ok) throw new Error(`Cache_Reporte ${res.status}`);
-      const json = await res.json();
-      return (json.values || []) as string[][];
-    },
-    enabled: !!token && !!SPREADSHEET_ID,
-    staleTime: 5 * 60 * 1000,
-    gcTime:   30 * 60 * 1000,
-    retry: 1,
-  });
-}
-
 export function useMetas(anio: number, mes: number, semana: number) {
-  const { data: allRows, isLoading: rowsLoading } = useCacheReporteRows();
+  const { data: allRows, isLoading: rowsLoading, dataUpdatedAt } = useCacheReporteRows();
 
   return useQuery<MetasResponse>({
-    queryKey: ['metas', anio, mes, semana],
+    queryKey: ['metas', anio, mes, semana, dataUpdatedAt],
     queryFn: () => {
       const semStr = semana > 0 ? `Semana ${semana}` : null;
 

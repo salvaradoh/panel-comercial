@@ -1,28 +1,7 @@
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
-import { useAuth } from '../auth/AuthContext';
+import { useCacheReporteRows } from './useCacheReporteRows';
 import { resolverNombreKam, firmaNombres } from '../lib/kams';
 import { useKamNombres } from './useEquipo';
-
-const SPREADSHEET_ID = import.meta.env.VITE_DASHBOARD_SPREADSHEET_ID as string;
-
-// Reutiliza la misma query key que useMetas — React Query comparte la caché
-function useCacheReporteRows() {
-  const { token } = useAuth();
-  return useQuery<string[][]>({
-    queryKey: ['cache-reporte-rows'],
-    queryFn: async () => {
-      const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/Cache_Reporte!A2:R5000?valueRenderOption=FORMATTED_VALUE`;
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-      if (!res.ok) throw new Error(`Cache_Reporte ${res.status}`);
-      const json = await res.json();
-      return (json.values || []) as string[][];
-    },
-    enabled: !!token && !!SPREADSHEET_ID,
-    staleTime: 5 * 60 * 1000,
-    gcTime: 30 * 60 * 1000,
-    retry: 1,
-  });
-}
 
 export interface KamReporte {
   pais: string;
@@ -57,11 +36,13 @@ export function resolverAbrev(abrev: string, pais: string, nombres: Record<strin
 }
 
 export function useKamsReporte(anio: number, mes: number, semana: number) {
-  const { data: allRows, isLoading } = useCacheReporteRows();
+  const { data: allRows, isLoading, dataUpdatedAt } = useCacheReporteRows();
   const nombres = useKamNombres();
 
   return useQuery<KamReporte[]>({
-    queryKey: ['kams-reporte', anio, mes, semana, firmaNombres(nombres)],
+    // dataUpdatedAt: el resultado depende de las filas de la hoja; sin esto un refresco
+    // del caché (3 veces al día) no recalcula lo ya derivado y queda el dato viejo.
+    queryKey: ['kams-reporte', anio, mes, semana, firmaNombres(nombres), dataUpdatedAt],
     queryFn: () => {
       const kamRows = (allRows ?? []).filter(row =>
         row[3] === 'kam' &&
