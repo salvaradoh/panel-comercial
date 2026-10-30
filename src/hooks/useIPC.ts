@@ -107,6 +107,13 @@ export interface IPCResponse {
     interacciones: number;
     interaccionesPrev: number;
     ipcPromedio: number;
+    /** Igual que `ipcPromedio`, pero contando también a quien nadie contactó
+     *  (su ipcScore ya es 0). Responde "en promedio, qué tan cerca de su meta
+     *  va TODA la cartera", no solo la de los ya contactados. */
+    ipcPromedioTotal: number;
+    /** `ipcPromedioTotal`, pero solo de los segmentos A+/A, sin importar el
+     *  segmento que se haya pedido en este llamado. */
+    ipcPromedioAA: number;
     verde: number;
     amarillo: number;
     rojo: number;

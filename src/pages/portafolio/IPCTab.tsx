@@ -4,6 +4,7 @@ import { BanderaPais } from '../../components/ui/BanderaPais';
 import { useIPC } from '../../hooks/useIPC';
 import type { AlertaIPC, ClienteIPC } from '../../hooks/useIPC';
 import { PAISES } from '../../lib/paises';
+import { formatNumber } from '../../lib/format';
 import { descargarExcelIPC } from './exportIPCExcel';
 
 const POR_PAGINA = 12;
@@ -351,7 +352,6 @@ export function IPCTab() {
   }
 
   const { resumen, periodo } = data;
-  const deltaInter = resumen.interacciones - resumen.interaccionesPrev;
   // El país que se muestra es el que el BACKEND aplicó (`data.pais`), no el que
   // el frontend pidió: si el rol es restringido, el servidor lo cambió por el suyo.
   const paisActivo = data.pais ?? '';
@@ -466,39 +466,43 @@ export function IPCTab() {
         )}
       </div>
 
+      {/* ── Avance general del trimestre (toda la cartera, sin los filtros de
+          pantalla: usa `resumen`/`periodo` del backend, no `stats`) ──────────── */}
+      <h2 className="text-xs uppercase tracking-wider text-slate-400 font-semibold -mb-2">
+        Avance general del trimestre (toda la cartera)
+      </h2>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Kpi
+          valor={`${Math.round((periodo.transcurridos / periodo.dias) * 100)}%`}
+          titulo="Trimestre transcurrido"
+          sub={`día ${periodo.transcurridos} de ${periodo.dias}`}
+          acento="#334155"
+        />
+        <Kpi
+          valor={`${resumen.cobertura.toLocaleString('es-PE', { maximumFractionDigits: 1 })}%`}
+          titulo="Cobertura global"
+          sub={`${formatNumber(resumen.clientes)} de ${formatNumber(resumen.universo)} con alguna interacción`}
+          acento="#0097A7"
+        />
+        <Kpi
+          valor={formatNumber(resumen.interacciones)}
+          titulo={`Interacciones ${trimestre.split('-')[0]}`}
+          sub={`sin duplicados · ${data.trimestreAnterior.replace('-', ' ')}: ${formatNumber(resumen.interaccionesPrev)}`}
+          acento="#334155"
+        />
+        <Kpi
+          valor={resumen.ipcPromedioTotal.toLocaleString('es-PE', { maximumFractionDigits: 1 })}
+          titulo="IPC promedio de la cartera"
+          sub={`cada cliente lleva en promedio ${resumen.ipcPromedioTotal.toLocaleString('es-PE', { maximumFractionDigits: 1 })}% de su meta de puntos (incluye ${formatNumber(resumen.sinContactar)} sin contactar). Solo A+/A: ${resumen.ipcPromedioAA.toLocaleString('es-PE', { maximumFractionDigits: 1 })}`}
+          acento="#7c3aed"
+        />
+      </div>
+
       <h2 className="text-xs uppercase tracking-wider text-slate-400 font-semibold -mb-2">
         Cartera {segmento === 'Todos' ? 'completa' : segmento} · IPC {trimestre.replace('-', ' ')}
         {ejecutivo ? ` · ${ejecutivo}` : ''}
         {paisActivo ? ` · ${paisActivo}` : ' · LATAM'}
       </h2>
-
-      {/* ── KPIs ──────────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Kpi
-          valor={stats.ipcPromedio}
-          titulo="IPC promedio cartera"
-          sub="Segmento A+ · escala 0–100"
-          acento="#0097A7"
-        />
-        <Kpi
-          valor={resumen.interacciones}
-          titulo={`Interacciones ${trimestre.split('-')[0]}`}
-          sub={`${deltaInter >= 0 ? '+' : ''}${deltaInter} vs ${data.trimestreAnterior.replace('-', ' ')}`}
-          acento="#334155"
-        />
-        <Kpi
-          valor={stats.verde}
-          titulo="En alerta verde"
-          sub="Al ritmo actual llegan a la meta"
-          acento="#10b981"
-        />
-        <Kpi
-          valor={stats.rojo}
-          titulo="En alerta roja"
-          sub="Proyectado bajo la meta · acción inmediata"
-          acento="#f43f5e"
-        />
-      </div>
 
       {/* ── Cobertura por segmento ────────────────────────────────────────────── */}
       <Card className="!p-4">

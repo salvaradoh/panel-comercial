@@ -61,8 +61,8 @@ así que sale con exit 0 aunque el código no compile.
   "Churn" sigue teniendo id `movimientos`, y el que dice "Priorización" sigue
   siendo `cuentas-clave`.
 
-## De dónde sale este repo
+## Este repo es la fuente de verdad
 
-El código se sincroniza desde el repositorio de origen del panel, que es privado.
-Si cambias algo aquí, avisa para que se traiga del otro lado antes de que las dos
-copias se separen.
+El frontend vive **solo aquí**; se trabaja directo sobre `main` y no se sincroniza
+con ningún otro repo. El backend y los datos están fuera de este repo: si un cambio
+necesita una ruta, un campo o un dato nuevo, pídelo al responsable del backend.
