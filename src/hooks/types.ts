@@ -61,6 +61,10 @@ export interface ClienteChurn {
   caida?: number | null;
   señalesEng?: string[];
   ctxE?: string;
+  /** Vigencia (VENT) y explicaciones por variable, para la vista de Salud. */
+  fV?: number;
+  ctxV?: string;
+  ctxT?: string;
   /** USD de dotación (solo Colombia). Marca para el filtro; no afecta montos. */
   dot?: number;
 }
@@ -83,7 +87,7 @@ export interface KamEstacional {
     primera_compra: { base: number; ret: number; churn: number; volumen: number; factPerd: number };
   };
   clientesChurn: ClienteChurn[];
-  clientesRetenidos: { empresa: string; volumen: number; subSeg: string; score: number; segmento: string; scoreVNT?: number; ultimaCompra?: string; diasSinCompra?: number; fE?: number; fN?: number; fT?: number; npsRaw?: number | null; caida?: number | null; señalesEng?: string[]; ctxE?: string; dot?: number; segVol?: number; segFVol?: number; segFProd?: number; segFMeses?: number; segFMargen?: number }[];
+  clientesRetenidos: { empresa: string; volumen: number; subSeg: string; score: number; segmento: string; scoreVNT?: number; ultimaCompra?: string; diasSinCompra?: number; fE?: number; fN?: number; fT?: number; npsRaw?: number | null; caida?: number | null; señalesEng?: string[]; ctxE?: string; fV?: number; ctxV?: string; ctxT?: string; dot?: number; segVol?: number; segFVol?: number; segFProd?: number; segFMeses?: number; segFMargen?: number }[];
 }
 
 export interface PaisEstacional {
@@ -113,6 +117,12 @@ export interface ClienteRec {
   monto6mAnt?: number | null;
   detalleEngagement?: string;
   ctxE?: string;
+  /** Explicaciones por variable del score RENT y la llave del cliente, para Salud y comentarios. */
+  ctxR?: string;
+  ctxN?: string;
+  ctxT?: string;
+  intervalo?: number;
+  panelId?: string;
 }
 
 export interface KamRecurrente {

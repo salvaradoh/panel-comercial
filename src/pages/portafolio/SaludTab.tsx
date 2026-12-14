@@ -7,6 +7,10 @@ import {
   fmtUSD, segOf,
 } from '../../components/salud';
 import type { KamEstacional, KamRecurrente, ClienteRec } from '../../hooks/types';
+import { FactorCell, QueMejorar, ComentarioBoton } from '../../components/salud/Factores';
+import {
+  factoresDe, peorFactor, factorHeaders, useComentarios, claveComentario, type Comentario,
+} from '../../components/salud/saludFactores';
 
 type TipoFiltro = 'todos' | 'estacional' | 'puntual' | 'primera_compra';
 
@@ -18,80 +22,26 @@ function fmtDate(d: string): string {
   return s;
 }
 
-function fmtDelta(v: number): string {
-  if (Math.abs(v) < 1) return '—';
-  const abs = Math.abs(v);
-  const fmt = abs >= 1_000_000 ? `$${(abs / 1_000_000).toFixed(1)}M`
-    : abs >= 1_000 ? `$${(abs / 1_000).toFixed(0)}K`
-    : `$${abs.toFixed(0)}`;
-  return (v >= 0 ? '+' : '−') + fmt;
-}
-
-function TendCell({ caida, monto6m, monto6mAnt }: { caida?: number | null; monto6m?: number | null; monto6mAnt?: number | null }) {
-  let delta: number | null = null;
-  if (monto6m != null && monto6mAnt != null) {
-    delta = monto6m - monto6mAnt;
-  } else if (caida != null) {
-    delta = caida > 0 ? -caida : null;
-  }
-  if (delta == null || Math.abs(delta) < 1) return <span className="text-slate-300">—</span>;
-  const color = delta >= 0 ? 'text-emerald-600' : 'text-red-500';
-  return <span className={`font-semibold tabular-nums text-[10px] ${color}`}>{fmtDelta(delta)}</span>;
-}
-
-const ENG_ALIAS: Record<string, string> = {
-  'Abono muy atrasado':          'Abono atrasado',
-  'Cliente de muy alto valor':   'Alto valor',
-  'Cliente de alto valor':       'Alto valor',
-  'Inactividad digital > 30 días': '>30d sin login',
-  'Inactividad digital > 14 días': '>14d sin login',
-  '0 logins en último mes':      'Sin logins',
-  '1-2 logins en último mes':    'Pocos logins',
-};
-
-function resolveEngLabel(raw: string): string {
-  const key = Object.keys(ENG_ALIAS).find(k => raw.includes(k));
-  return key ? ENG_ALIAS[key] : raw.trim().substring(0, 20);
-}
-
-function EngCell({ fE, señales, ctxE }: { fE?: number | null; señales?: string[]; ctxE?: string }) {
-  if (fE == null) return <span className="text-slate-300">—</span>;
-  const colors: Record<number, { color: string; bg: string }> = {
-    4: { color: '#16a34a', bg: '#f0fdf4' },
-    3: { color: '#ca8a04', bg: '#fefce8' },
-    2: { color: '#ea580c', bg: '#fff7ed' },
-    1: { color: '#dc2626', bg: '#fef2f2' },
-  };
-  const { color, bg } = colors[fE] ?? { color: '#94a3b8', bg: '#f8fafc' };
-
-  // Build display label from specific signals (same logic as GAS dashboard)
-  let label: string;
-  if (señales && señales.length > 0) {
-    label = señales.slice(0, 2).map(resolveEngLabel).join(' · ');
-  } else {
-    label = fE === 4 ? 'Sin señales' : fE === 3 ? 'riesgo leve' : fE === 2 ? 'riesgo moderado' : 'riesgo alto';
-  }
-
-  return (
-    <span
-      title={ctxE || label}
-      style={{ color, background: bg, border: `1px solid ${color}33` }}
-      className="inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap cursor-help max-w-[160px] overflow-hidden text-ellipsis">
-      {label}
-    </span>
-  );
-}
-
-function NpsCell({ npsRaw }: { npsRaw?: number | null }) {
-  if (npsRaw == null) return <span className="text-slate-300">—</span>;
-  const color = npsRaw >= 9 ? 'text-emerald-600' : npsRaw >= 7 ? 'text-amber-500' : npsRaw >= 5 ? 'text-orange-500' : 'text-red-500';
-  return <span className={`font-semibold tabular-nums text-[10px] ${color}`}>{npsRaw}/10</span>;
+/** Agrupa los comentarios por país + empresa una sola vez para toda la tabla. */
+function useComentariosPorCliente() {
+  const { data } = useComentarios();
+  const mapa = useMemo(() => {
+    const m = new Map<string, Comentario[]>();
+    for (const c of data?.comentarios ?? []) {
+      const k = claveComentario(c.pais, c.empresa);
+      const arr = m.get(k);
+      if (arr) arr.push(c); else m.set(k, [c]);
+    }
+    return m;
+  }, [data]);
+  return (pais: string, empresa: string) => mapa.get(claveComentario(pais, empresa)) ?? [];
 }
 
 // ── KAM row estacionales (VENT) ───────────────────────────────────────────────
 
 interface KamEstVentRowProps {
   k: KamEstacional;
+  pais: string;
   tipoFiltro: TipoFiltro;
   segFiltro: 'todos' | 'A+' | 'A' | 'B' | 'C';
   riesgoFiltro: 'todos' | 'saludable' | 'monitorear' | 'en_riesgo' | 'critico';
@@ -100,15 +50,16 @@ interface KamEstVentRowProps {
   busqueda: string;
 }
 
-function KamEstVentRow({ k, tipoFiltro, segFiltro, riesgoFiltro, dotacionFiltro, busqueda }: KamEstVentRowProps) {
+function KamEstVentRow({ k, pais, tipoFiltro, segFiltro, riesgoFiltro, dotacionFiltro, busqueda }: KamEstVentRowProps) {
   const [expandido, setExpandido] = useState(false);
+  const porCliente = useComentariosPorCliente();
 
   const scoreOf = (c: { scoreVNT?: number }) => Number(c.scoreVNT || 0);
   const hasVNT  = (c: { scoreVNT?: number }) => c.scoreVNT != null && c.scoreVNT > 0;
 
   const allClients = [
-    ...k.clientesChurn.map(c => ({ empresa: c.empresa, volumen: c.volumen, subSeg: c.subSeg, scoreVNT: c.scoreVNT, score: c.score, ultimaCompra: c.ultimaCompra, diasSinCompra: c.diasSinCompra, fE: c.fE, fN: c.fN, fT: c.fT, npsRaw: c.npsRaw, caida: c.caida, señalesEng: c.señalesEng, ctxE: c.ctxE, dot: c.dot ?? 0 })),
-    ...k.clientesRetenidos.map(c => ({ empresa: c.empresa, volumen: c.volumen, subSeg: c.subSeg, scoreVNT: c.scoreVNT, score: c.score, ultimaCompra: c.ultimaCompra, diasSinCompra: c.diasSinCompra ?? 0, fE: c.fE, fN: c.fN, fT: c.fT, npsRaw: c.npsRaw, caida: c.caida, señalesEng: c.señalesEng, ctxE: c.ctxE, dot: c.dot ?? 0 })),
+    ...k.clientesChurn.map(c => ({ empresa: c.empresa, volumen: c.volumen, subSeg: c.subSeg, scoreVNT: c.scoreVNT, score: c.score, ultimaCompra: c.ultimaCompra, diasSinCompra: c.diasSinCompra, fE: c.fE, fN: c.fN, fT: c.fT, npsRaw: c.npsRaw, caida: c.caida, señalesEng: c.señalesEng, ctxE: c.ctxE, fV: c.fV, ctxV: c.ctxV, ctxT: c.ctxT, dot: c.dot ?? 0 })),
+    ...k.clientesRetenidos.map(c => ({ empresa: c.empresa, volumen: c.volumen, subSeg: c.subSeg, scoreVNT: c.scoreVNT, score: c.score, ultimaCompra: c.ultimaCompra, diasSinCompra: c.diasSinCompra ?? 0, fE: c.fE, fN: c.fN, fT: c.fT, npsRaw: c.npsRaw, caida: c.caida, señalesEng: c.señalesEng, ctxE: c.ctxE, fV: c.fV, ctxV: c.ctxV, ctxT: c.ctxT, dot: c.dot ?? 0 })),
   ];
 
   const porTipo = tipoFiltro === 'todos' ? allClients : allClients.filter(c => c.subSeg === tipoFiltro);
@@ -175,28 +126,25 @@ function KamEstVentRow({ k, tipoFiltro, segFiltro, riesgoFiltro, dotacionFiltro,
                   <thead>
                     <tr className="text-slate-400 border-b border-slate-200">
                       <th className="text-left px-6 py-1.5 font-medium">Empresa</th>
-                      <th className="text-right px-3 py-1.5 font-medium">Tend.</th>
-                      <th className="text-right px-3 py-1.5 font-medium">Días s/c</th>
-                      <th className="text-right px-3 py-1.5 font-medium">Última compra</th>
-                      <th className="text-right px-3 py-1.5 font-medium">Eng.</th>
-                      <th className="text-right px-3 py-1.5 font-medium">NPS</th>
+                      {factorHeaders('vent').map(h => <th key={h} className="text-left px-2 py-1.5 font-medium whitespace-nowrap">{h}</th>)}
                       <th className="text-right px-3 py-1.5 font-medium">Segmentación</th>
-                      <th className="text-right px-4 py-1.5 font-medium">Salud (VENT)</th>
+                      <th className="text-right px-3 py-1.5 font-medium">Salud (VENT)</th>
+                      <th className="text-left px-3 py-1.5 font-medium">Qué mejorar</th>
+                      <th className="px-2 py-1.5"><span className="sr-only">Comentar</span></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {clientesFiltrados.map((c, i) => (
+                    {clientesFiltrados.map((c, i) => {
+                      const fs = factoresDe({ tipo: 'vent', diasSinCompra: c.diasSinCompra, fV: c.fV, fE: c.fE, fN: c.fN, fT: c.fT,
+                        ctxV: c.ctxV, ctxE: c.ctxE, ctxT: c.ctxT, npsRaw: c.npsRaw, señales: c.señalesEng });
+                      const peor = peorFactor(fs);
+                      return (
                       <tr key={i} className="border-b border-slate-100 hover:bg-white transition-colors">
-                        <td data-titular className="px-6 py-1.5 text-slate-700 truncate max-w-[160px]">{c.empresa}</td>
-                        <td data-label="Tend." className="px-3 py-1.5 text-right"><TendCell caida={c.caida} /></td>
-                        <td data-label="Días s/c" className="px-3 py-1.5 text-right tabular-nums">
-                          <span className={c.diasSinCompra > 180 ? 'text-red-500 font-semibold' : c.diasSinCompra > 90 ? 'text-amber-500' : 'text-slate-500'}>
-                            {c.diasSinCompra > 0 ? `${c.diasSinCompra}d` : '—'}
-                          </span>
-                        </td>
-                        <td data-label="Última compra" className="px-3 py-1.5 text-right text-slate-400 tabular-nums">{c.ultimaCompra ? fmtDate(c.ultimaCompra) : '—'}</td>
-                        <td data-label="Eng." className="px-3 py-1.5 text-right"><EngCell fE={c.fE} señales={c.señalesEng} ctxE={c.ctxE} /></td>
-                        <td data-label="NPS" className="px-3 py-1.5 text-right"><NpsCell npsRaw={c.npsRaw} /></td>
+                        <td data-titular className="px-6 py-1.5 text-slate-700 truncate max-w-[180px]"
+                          title={`${c.empresa}${c.ultimaCompra ? ` · última compra ${fmtDate(c.ultimaCompra)}` : ''}`}>{c.empresa}</td>
+                        {fs.map(f => (
+                          <td key={f.clave} data-label={f.nombre} className="px-2 py-1.5"><FactorCell f={f} esPeor={peor?.clave === f.clave} /></td>
+                        ))}
                         {/* Dos métricas distintas del mismo cliente, juntas a propósito:
                             segmentación (cuánto vale) y salud VENT (qué tan en riesgo está).
                             Verlas en pantallas separadas hacía parecer que un mismo score
@@ -206,9 +154,16 @@ function KamEstVentRow({ k, tipoFiltro, segFiltro, riesgoFiltro, dotacionFiltro,
                             ? <span className="text-[11px] font-semibold tabular-nums text-slate-500">{c.score.toFixed(2)}</span>
                             : <span className="text-slate-300 text-[11px]">—</span>}
                         </td>
-                        <td data-label="Salud (VENT)" className="px-4 py-1.5 text-right"><ScoreBadge score={scoreOf(c)} segmento={segOf(scoreOf(c))} /></td>
+                        <td data-label="Salud (VENT)" className="px-3 py-1.5 text-right"><ScoreBadge score={scoreOf(c)} segmento={segOf(scoreOf(c))} /></td>
+                        <td data-label="Qué mejorar" className="px-3 py-1.5"><QueMejorar peor={peor} score={scoreOf(c)} /></td>
+                        <td className="px-2 py-1.5 text-right">
+                          <ComentarioBoton
+                            cliente={{ pais, empresa: c.empresa, kam: k.kam, tipo: c.subSeg || 'estacional', score: scoreOf(c), variable: peor?.nombre ?? '' }}
+                            previos={porCliente(pais, c.empresa)} />
+                        </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -224,6 +179,7 @@ function KamEstVentRow({ k, tipoFiltro, segFiltro, riesgoFiltro, dotacionFiltro,
 
 interface KamRecRowProps {
   k: KamRecurrente;
+  pais: string;
   busqueda: string;
   riesgoFiltro: string;
   segFiltro: string;
@@ -232,8 +188,9 @@ interface KamRecRowProps {
   modoPH: boolean;
 }
 
-function KamRecRow({ k, busqueda, riesgoFiltro, segFiltro, dotacionFiltro, modoPH }: KamRecRowProps) {
+function KamRecRow({ k, pais, busqueda, riesgoFiltro, segFiltro, dotacionFiltro, modoPH }: KamRecRowProps) {
   const [expanded, setExpanded] = useState(false);
+  const porCliente = useComentariosPorCliente();
   const listaBase: ClienteRec[] = modoPH ? (k.clientesPH || []) : (k.clientes || []);
 
   const busq = busqueda.trim().toLowerCase();
@@ -286,36 +243,38 @@ function KamRecRow({ k, busqueda, riesgoFiltro, segFiltro, dotacionFiltro, modoP
                   <thead>
                     <tr className="text-slate-400 border-b border-slate-200">
                       <th className="text-left px-6 py-1.5 font-medium">Empresa</th>
-                      <th className="text-right px-3 py-1.5 font-medium">Tend.</th>
-                      <th className="text-right px-3 py-1.5 font-medium">Días s/c</th>
-                      <th className="text-right px-3 py-1.5 font-medium">Última compra</th>
-                      <th className="text-right px-3 py-1.5 font-medium">Eng.</th>
-                      <th className="text-right px-3 py-1.5 font-medium">NPS</th>
-                      <th className="text-right px-4 py-1.5 font-medium">Score RENT</th>
+                      {factorHeaders('rent').map(h => <th key={h} className="text-left px-2 py-1.5 font-medium whitespace-nowrap">{h}</th>)}
+                      <th className="text-right px-3 py-1.5 font-medium">Score RENT</th>
+                      <th className="text-left px-3 py-1.5 font-medium">Qué mejorar</th>
+                      <th className="px-2 py-1.5"><span className="sr-only">Comentar</span></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {listaFiltrada.map((c, i) => (
+                    {listaFiltrada.map((c, i) => {
+                      const fs = factoresDe({ tipo: 'rent', diasSinCompra: c.diasSinCompra, intervalo: c.intervalo,
+                        fR: c.fR, fE: c.fE, fN: c.fN, fT: c.fT, ctxR: c.ctxR, ctxE: c.ctxE, ctxN: c.ctxN, ctxT: c.ctxT,
+                        npsRaw: c.npsRaw, monto6m: c.monto6m, monto6mAnt: c.monto6mAnt,
+                        señales: c.detalleEngagement ? c.detalleEngagement.split(' | ').filter(Boolean) : [] });
+                      const peor = peorFactor(fs);
+                      return (
                       <tr key={i} className="border-b border-slate-100 hover:bg-white transition-colors">
-                        <td data-titular className="px-6 py-1.5 text-slate-700 truncate max-w-[160px]">{c.empresa}</td>
-                        <td data-label="Tend." className="px-3 py-1.5 text-right"><TendCell monto6m={c.monto6m} monto6mAnt={c.monto6mAnt} /></td>
-                        <td data-label="Días s/c" className="px-3 py-1.5 text-right tabular-nums">
-                          <span className={c.diasSinCompra > 180 ? 'text-red-500 font-semibold' : c.diasSinCompra > 90 ? 'text-amber-500' : 'text-slate-500'}>
-                            {c.diasSinCompra}d
-                          </span>
-                        </td>
-                        <td data-label="Última compra" className="px-3 py-1.5 text-right text-slate-400 tabular-nums">{c.ultimaCompra ? fmtDate(c.ultimaCompra) : '—'}</td>
-                        <td data-label="Eng." className="px-3 py-1.5 text-right">
-                          <EngCell fE={c.fE}
-                            señales={c.detalleEngagement ? c.detalleEngagement.split(' | ').filter(Boolean) : []}
-                            ctxE={c.ctxE} />
-                        </td>
-                        <td data-label="NPS" className="px-3 py-1.5 text-right"><NpsCell npsRaw={c.npsRaw} /></td>
-                        <td data-label="Score RENT" className="px-4 py-1.5 text-right">
+                        <td data-titular className="px-6 py-1.5 text-slate-700 truncate max-w-[180px]"
+                          title={`${c.empresa}${c.ultimaCompra ? ` · última compra ${fmtDate(c.ultimaCompra)}` : ''}`}>{c.empresa}</td>
+                        {fs.map(f => (
+                          <td key={f.clave} data-label={f.nombre} className="px-2 py-1.5"><FactorCell f={f} esPeor={peor?.clave === f.clave} /></td>
+                        ))}
+                        <td data-label="Score RENT" className="px-3 py-1.5 text-right">
                           <ScoreBadge score={c.score} segmento={c.segmento} />
                         </td>
+                        <td data-label="Qué mejorar" className="px-3 py-1.5"><QueMejorar peor={peor} score={c.score} /></td>
+                        <td className="px-2 py-1.5 text-right">
+                          <ComentarioBoton
+                            cliente={{ pais, empresa: c.empresa, panelId: c.panelId, kam: k.kam, tipo: c.tipo || 'recurrente', score: c.score, variable: peor?.nombre ?? '' }}
+                            previos={porCliente(pais, c.empresa)} />
+                        </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -517,7 +476,7 @@ export function SaludTab({ tipo }: SaludTabProps) {
                   </thead>
                   <tbody>
                     {p.kams.map((k, i) => (
-                      <KamEstVentRow key={i} k={k} tipoFiltro={tipoFiltro} segFiltro={segFiltro} riesgoFiltro={riesgoFiltro} dotacionFiltro={dotacionFiltro} busqueda={busqueda} />
+                      <KamEstVentRow key={i} k={k} pais={p.pais} tipoFiltro={tipoFiltro} segFiltro={segFiltro} riesgoFiltro={riesgoFiltro} dotacionFiltro={dotacionFiltro} busqueda={busqueda} />
                     ))}
                   </tbody>
                   <tfoot>
@@ -661,7 +620,7 @@ export function SaludTab({ tipo }: SaludTabProps) {
                 <tbody>
                   {p.kams.map((k, i) => (
                     <KamRecRow
-                      key={i} k={k}
+                      key={i} k={k} pais={p.pais}
                       busqueda={busqueda} riesgoFiltro={riesgoFiltro} dotacionFiltro={dotacionFiltro}
                       segFiltro={segFiltro} modoPH={modoPH}
                     />
