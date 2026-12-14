@@ -11,7 +11,7 @@ import { SparklinePanel } from '../components/Sparkline';
 import { mismoPais, clavePais } from '../lib/paises';
 import { useTransacciones } from '../hooks/useTransacciones';
 import { useTrack } from '../hooks/useTrack';
-import { useContactos } from '../hooks/useContactos';
+import { useContactos, claveIdTrib } from '../hooks/useContactos';
 import { useActividad } from '../hooks/useActividad';
 import { useSegmentoDesglose } from '../hooks/useSegmentoDesglose';
 import type { DesgloseSegmento } from '../hooks/useSegmentoDesglose';
@@ -1312,11 +1312,17 @@ export function SegmentacionPage({ filterKam, filterPais, embedded, presetCambio
   const filtrados = useMemo(() => {
     if (!data) return [];
     const nq = busquedaNombre.trim().toLowerCase();
+    // Un solo buscador para nombre, Panel ID e ID tributario. Los IDs se comparan
+    // sin puntos, guiones ni espacios y desde el inicio (así un RUT sin dígito
+    // verificador o un RUC parcial también encuentran al cliente).
+    const idq = claveIdTrib(busquedaNombre);
     const kq = busquedaKam.trim().toLowerCase();
     return data.filter(c => {
       if (!mostrarOtros && /^otros$/i.test(c.kam.trim())) return false;
       if (!mostrarPerdidos && c.tipo === 'perdido_historico') return false;
-      if (nq && !c.nombre.toLowerCase().includes(nq)) return false;
+      if (nq && !c.nombre.toLowerCase().includes(nq)
+          && !(idq && (claveIdTrib(c.panelId).startsWith(idq)
+                    || claveIdTrib(c.idTributario).startsWith(idq)))) return false;
       if (kq && !c.kam.toLowerCase().includes(kq)) return false;
       if (segFiltro !== 'todos' && c.segmento !== segFiltro) return false;
       if (tipoFiltro !== 'todos' && c.tipo !== tipoFiltro) return false;
@@ -1429,10 +1435,11 @@ export function SegmentacionPage({ filterKam, filterPais, embedded, presetCambio
             <div className="relative">
               <input
                 type="text"
-                placeholder="Buscar empresa..."
+                placeholder="Empresa, Panel ID o ID tributario..."
+                aria-label="Buscar por empresa, Panel ID o ID tributario"
                 value={busquedaNombre}
                 onChange={e => { setBusquedaNombre(e.target.value); resetPagina(); }}
-                className="pl-7 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#0097A7] w-44"
+                className="pl-7 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#0097A7] w-56"
               />
               <span className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-[10px] pointer-events-none">🔍</span>
             </div>
