@@ -35,6 +35,21 @@ export function resolverAbrev(abrev: string, pais: string, nombres: Record<strin
   return resolverNombreKam(abrev, nombres);
 }
 
+/**
+ * Nombre con el que el ejecutivo entra a la tabla de Desempeño. Quien no figura en
+ * `Codigos Vendedores` ya no está en la empresa:
+ * su venta y su meta pasan a la fila "Otros" de su país, que es lo mismo que hace el
+ * ranking anual en el GAS. Así el total del país no cambia y no aparecen ex-ejecutivos.
+ * Mientras la hoja carga (`nombres` vacío) no se agrupa nada, para no mostrar todo
+ * como "Otros" durante un instante.
+ */
+export function nombreEnTabla(abrev: string, pais: string, nombres: Record<string, string>): string {
+  const nombre = resolverAbrev(abrev, pais, nombres);
+  const vigentes = Object.values(nombres);
+  if (!vigentes.length || nombre === 'Otros') return nombre;
+  return vigentes.includes(nombre) ? nombre : 'Otros';
+}
+
 export function useKamsReporte(anio: number, mes: number, semana: number) {
   const { data: allRows, isLoading, dataUpdatedAt } = useCacheReporteRows();
   const nombres = useKamNombres();
@@ -52,25 +67,26 @@ export function useKamsReporte(anio: number, mes: number, semana: number) {
 
       if (semana > 0) {
         const semStr = `Semana ${semana}`;
-        return kamRows
-          .filter(row => row[2] === semStr)
-          .map(row => {
-            const meta   = Number(row[6]) || 0;
-            const avance = Number(row[7]) || 0;
-            const proy   = Number(row[8]) || 0;
-            const ant    = Number(row[10]) || 0;
-            const abrev  = String(row[5] ?? '').trim();
-            const pct    = meta > 0 ? avance / meta : 0;
-            const pais   = normPais(row[4] ?? '');
-            return {
-              pais,
-              nombre:       resolverAbrev(abrev, pais, nombres),
-              meta, avance, proy, ant, pct,
-              varYoY:       avance - ant,
-              consistencia: pct >= 0.8 ? 1 : 0,
-            };
-          })
-          .filter(k => k.nombre);
+        const porNombre = new Map<string, { pais: string; nombre: string; meta: number; avance: number; proy: number; ant: number }>();
+        for (const row of kamRows.filter(r => r[2] === semStr)) {
+          const abrev = String(row[5] ?? '').trim();
+          if (!abrev) continue;
+          const pais   = normPais(row[4] ?? '');
+          const nombre = nombreEnTabla(abrev, pais, nombres);
+          const key    = `${pais}||${nombre}`;
+          if (!porNombre.has(key)) porNombre.set(key, { pais, nombre, meta: 0, avance: 0, proy: 0, ant: 0 });
+          const e = porNombre.get(key)!;
+          e.meta   += Number(row[6]) || 0;
+          e.avance += Number(row[7]) || 0;
+          e.proy   += Number(row[8]) || 0;
+          e.ant    += Number(row[10]) || 0;
+        }
+        return Array.from(porNombre.values())
+          .filter(k => k.meta || k.avance || k.ant)
+          .map(k => {
+            const pct = k.meta > 0 ? k.avance / k.meta : 0;
+            return { ...k, pct, varYoY: k.avance - k.ant, consistencia: pct >= 0.8 ? 1 : 0 };
+          });
       }
 
       // ── Vista mensual ────────────────────────────────────────────────────────
@@ -108,7 +124,7 @@ export function useKamsReporte(anio: number, mes: number, semana: number) {
         const pais   = normPais(row[4] ?? '');
         const abrev  = String(row[5] ?? '').trim();
         if (!abrev) continue;
-        const nombre = resolverAbrev(abrev, pais, nombres);
+        const nombre = nombreEnTabla(abrev, pais, nombres);
         const key    = `${pais}||${nombre}`;
         const meta   = Number(row[6]) || 0;
         const avance = Number(row[7]) || 0;
@@ -130,7 +146,8 @@ export function useKamsReporte(anio: number, mes: number, semana: number) {
       const diasEnMes    = new Date(anio, mes, 0).getDate();
       const diasTransMes = esMesActual ? hoy.getDate() : diasEnMes;
 
-      return Array.from(acc.values()).map(k => {
+      // Sin meta, sin venta y sin base del año pasado no hay nada que mostrar.
+      return Array.from(acc.values()).filter(k => k.meta || k.avance || k.antMesCompleto).map(k => {
         const pct = k.meta > 0 ? k.avance / k.meta : 0;
         const consistencia = k.weeklyPcts.filter(p => p >= 0.8).length;
         // Factor YoY: cuánto del mes del año pasado quedaba por delante a esta altura.

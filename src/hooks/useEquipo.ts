@@ -14,7 +14,8 @@ import type { AccessRole, UserRoleData } from './useUserRole';
  * Samuel, 2026-10-07).
  */
 
-const CODIGOS_ID = '1w3lOhP4m-uPX49E-cyaZJgFXFxaT3Hhf4izCfsyFmho';
+// El doc original (1w3lOhP4m...) quedó inaccesible el 2026-12-11; esta es su copia.
+const CODIGOS_ID = '10Bk5f9OM_rETGaI8DOgwmsbFfuAJlL0ke0upV8x0jYE';
 const RANGE = 'Codigos Vendedores!H2:L200';
 
 export interface FilaCodigos {
