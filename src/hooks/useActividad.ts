@@ -49,9 +49,12 @@ export function useActividad(
     // clientes expone en Chile el Panel ID real (desde 2026-11-30). Se prueba
     // primero el panel y, si no está, el ID tributario.
     const cp = clavePais(pais);
+    const id = String(idTributario ?? '').trim();
+    // El RUT llega con la K del dígito verificador en mayúscula o minúscula
+    // según la fuente (12345678-K vs 12345678-k): se prueban las dos.
     const porAnio =
-      (panelId      ? data.clientes?.[`${cp}|${String(panelId).trim()}`]      : undefined) ??
-      (idTributario ? data.clientes?.[`${cp}|${String(idTributario).trim()}`] : undefined);
+      (panelId ? data.clientes?.[`${cp}|${String(panelId).trim()}`] : undefined) ??
+      (id      ? data.clientes?.[`${cp}|${id}`] ?? data.clientes?.[`${cp}|${id.toUpperCase()}`] : undefined);
     if (!porAnio) return [];
 
     const suma = (a: number[]) => a.reduce((s, v) => s + (Number(v) || 0), 0);
