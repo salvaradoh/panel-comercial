@@ -39,13 +39,19 @@ export function useActividad(
   pais: string | undefined,
   panelId: string | undefined,
   habilitado: boolean,
+  idTributario?: string,
 ) {
   const { data, isLoading, error } = useCacheSheet<CacheActividad>('Cache_Actividad', habilitado);
 
   const anios = useMemo<AnioActividad[]>(() => {
-    if (!data || !pais || !panelId) return [];
-    const k = `${clavePais(pais)}|${String(panelId).trim()}`;
-    const porAnio = data.clientes?.[k];
+    if (!data || !pais || (!panelId && !idTributario)) return [];
+    // Cache_Actividad guarda Chile por RUT y el resto por panel; la hoja de
+    // clientes expone en Chile el Panel ID real (desde 2026-11-30). Se prueba
+    // primero el panel y, si no está, el ID tributario.
+    const cp = clavePais(pais);
+    const porAnio =
+      (panelId      ? data.clientes?.[`${cp}|${String(panelId).trim()}`]      : undefined) ??
+      (idTributario ? data.clientes?.[`${cp}|${String(idTributario).trim()}`] : undefined);
     if (!porAnio) return [];
 
     const suma = (a: number[]) => a.reduce((s, v) => s + (Number(v) || 0), 0);
@@ -63,7 +69,7 @@ export function useActividad(
           prod: (prod ?? []).map(v => Number(v) || 0),
         };
       });
-  }, [data, pais, panelId]);
+  }, [data, pais, panelId, idTributario]);
 
   return { anios, productos: data?.productos ?? [], isLoading, error };
 }

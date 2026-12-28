@@ -566,7 +566,7 @@ function fmtSemanaCorta(semana: string): string {
  * variable, y usar otra paleta obligaría a aprender dos.
  */
 function MixPorAnio({ c }: { c: ClienteTabla }) {
-  const { anios, productos, isLoading, error } = useActividad(c.pais, c.panelId, true);
+  const { anios, productos, isLoading, error } = useActividad(c.pais, c.panelId, true, c.idTributario);
   const conProd = anios.filter(a => a.prod.some(v => v > 0));
 
   // Mismo criterio que el mapa de calor: decir qué pasa en vez de desaparecer.
@@ -680,7 +680,7 @@ function MixPorAnio({ c }: { c: ClienteTabla }) {
  * gráfica lo volvería a hacer ambiguo.
  */
 function MapaCalor({ c }: { c: ClienteTabla }) {
-  const { anios, isLoading, error } = useActividad(c.pais, c.panelId, true);
+  const { anios, isLoading, error } = useActividad(c.pais, c.panelId, true, c.idTributario);
 
   // Nunca devolver null en silencio: si la hoja falla o el cliente no tiene
   // actividad, el bloque desaparecía sin explicación y parecía un bug del panel.
